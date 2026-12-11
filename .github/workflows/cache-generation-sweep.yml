@@ -8,8 +8,13 @@ name: Cache Generation Sweep
 # 2.53GB 로 내려간다.
 #
 # 이 워크플로는 **그룹별 최신 N세대만 남기고 나머지를 삭제**한다. 그룹은 키에서
-# 후행 해시를 뗀 것이다(예: `v0-rust-lint-Linux-x64-6f43fa4a-<lock>` →
-# `v0-rust-lint-Linux-x64-6f43fa4a`).
+# 후행 해시를 **모두** 뗀 것이다(예: `v0-rust-lint-Linux-x64-6f43fa4a-<lock>` →
+# `v0-rust-lint-Linux-x64`).
+#
+# rust-cache 키의 앞 해시는 rustc·환경 해시다. nightly 툴체인을 쓰는 fuzz-smoke 는
+# 이 해시가 매일 바뀌어, 해시 하나만 떼면 날마다 새 그룹이 생기고 아무것도 정리되지
+# 않았다(2026-12-10 실측: fuzz-smoke 6타깃 × 6일 = 36개 10.98GiB, 정리 대상 0). 구 환경
+# 해시의 캐시는 rust-cache 가 복원하지 않으므로 그룹에서 같이 세대로 다룬다.
 #
 # [#4080] 세대 상한만으로는 총량이 고정되지 않는다.
 #
@@ -168,8 +173,8 @@ jobs:
             const before = caches.reduce((n, c) => n + c.size_in_bytes, 0);
             core.info(`현재 캐시 ${caches.length}개 / ${gb(before)}GiB (열린 PR ${openPrs.length}건 보호)`);
 
-            // 키에서 후행 해시를 떼어 논리 그룹으로 묶는다.
-            const groupOf = (key) => key.replace(/[-_][0-9a-f]{8,}$/, '');
+            // 키에서 후행 해시를 모두 떼어 논리 그룹으로 묶는다(환경 해시 + lock 해시).
+            const groupOf = (key) => key.replace(/(?:[-_][0-9a-f]{8,})+$/, '');
 
             const orphans = [];
             const groups = new Map();
